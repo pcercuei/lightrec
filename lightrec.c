@@ -740,6 +740,34 @@ static struct block * lightrec_get_block(struct lightrec_state *state, u32 pc)
 	return block;
 }
 
+#if defined(_CALL_AIXDESC) && _CALL_AIXDESC
+/* On PPC64 ELFv1 (e.g. PS3), GNU Lightning starts functions with a
+ * three-word function descriptor. Blocks are entered with a raw jump from
+ * the dispatcher, so they must point past it; the dispatcher keeps its
+ * descriptor as it is called from C. */
+static inline bool lightrec_is_fdesc(const void *p)
+{
+	const uintptr_t *d = p;
+
+	return d[0] == (uintptr_t)p + 3 * sizeof(void *) && !d[1] && !d[2];
+}
+
+static void * lightrec_skip_fdesc(void *p)
+{
+	return (p && lightrec_is_fdesc(p)) ? (char *)p + 3 * sizeof(void *) : p;
+}
+
+static void * lightrec_unskip_fdesc(void *p)
+{
+	char *d = (char *)p - 3 * sizeof(void *);
+
+	return lightrec_is_fdesc(d) ? d : p;
+}
+#else
+#define lightrec_skip_fdesc(p) (p)
+#define lightrec_unskip_fdesc(p) (p)
+#endif
+
 static void * get_next_block_func(struct lightrec_state *state, u32 pc)
 {
 	struct block *block;
@@ -1270,6 +1298,16 @@ static struct block * generate_dispatcher(struct lightrec_state *state)
 		goto err_free_jit;
 
 	state->c_wrapper = jit_address(c_wrapper);
+#if defined(_CALL_AIXDESC) && _CALL_AIXDESC
+	/* Blocks call the wrapper with jit_calli(), which expects a function
+	 * descriptor; the jit_indirect() label does not have one. */
+	if (!lightrec_is_fdesc(state->c_wrapper)) {
+		state->c_wrapper_desc[0] = (uintptr_t)state->c_wrapper;
+		state->c_wrapper_desc[1] = 0;
+		state->c_wrapper_desc[2] = 0;
+		state->c_wrapper = state->c_wrapper_desc;
+	}
+#endif
 
 	state->eob_wrapper_func = jit_address(addr2);
 	if (OPT_DETECT_IMPOSSIBLE_BRANCHES)
@@ -1501,6 +1539,7 @@ static void lightrec_reap_jit(struct lightrec_state *state, void *data)
 static void lightrec_free_function(struct lightrec_state *state, void *fn)
 {
 	if (ENABLE_CODE_BUFFER && state->tlsf) {
+		fn = lightrec_unskip_fdesc(fn);
 		pr_debug("Freeing code block at 0x%" PRIxPTR "\n", (uintptr_t) fn);
 		lightrec_free_code(state, fn);
 	}
@@ -1624,7 +1663,8 @@ int lightrec_compile_block(struct lightrec_cstate *cstate,
 	jit_ret();
 	jit_epilog();
 
-	new_fn = lightrec_emit_code(state, block, _jit, &block->code_size);
+	new_fn = lightrec_skip_fdesc(lightrec_emit_code(state, block, _jit,
+							 &block->code_size));
 	if (!new_fn) {
 		if (!ENABLE_THREADED_COMPILER)
 			pr_err("Unable to compile block!\n");

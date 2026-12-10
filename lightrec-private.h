@@ -177,6 +177,9 @@ struct lightrec_state {
 	u32 old_cycle_counter;
 	u32 cycles_per_op;
 	void *c_wrapper;
+#if defined(_CALL_AIXDESC) && _CALL_AIXDESC
+	uintptr_t c_wrapper_desc[3];
+#endif
 	struct block *dispatcher;
 	void *c_wrappers[C_WRAPPERS_COUNT];
 	struct blockcache *block_cache;
