@@ -65,6 +65,14 @@ static unsigned int get_processors_count(void)
 	return nb < 1 ? 1 : nb;
 }
 
+static inline bool new_rec_is_best(struct block_rec *old, struct block_rec *new)
+{
+	if (!!old->block->function == !!new->block->function)
+		return new->requests > old->requests;
+	else
+		return !!new->block->function;
+}
+
 static struct block_rec * lightrec_get_best_elm(struct slist_elm *head)
 {
 	struct block_rec *block_rec, *best = NULL;
@@ -74,7 +82,7 @@ static struct block_rec * lightrec_get_best_elm(struct slist_elm *head)
 		block_rec = container_of(elm, struct block_rec, slist);
 
 		if (!block_rec->compiling
-		    && (!best || block_rec->requests > best->requests))
+		    && (!best || new_rec_is_best(best, block_rec)))
 			best = block_rec;
 	}
 
