@@ -228,7 +228,8 @@ bool lightrec_block_is_outdated(struct lightrec_state *state, struct block *bloc
 	if (lut_read(state, offset))
 		return false;
 
-	outdated = block->hash != lightrec_calculate_block_hash(block);
+	outdated = block->first_op.opcode != block->code[0] ||
+		block->hash != lightrec_calculate_block_hash(block);
 	if (likely(!outdated)) {
 		/* The block was marked as outdated, but the content is still
 		 * the same */

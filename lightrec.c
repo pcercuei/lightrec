@@ -1408,6 +1408,7 @@ static struct block * lightrec_precompile_block(struct lightrec_state *state,
 	block->code_size = 0;
 	block->precompile_date = state->current_cycle;
 	block->nb_ops = length / sizeof(u32);
+	block->first_op = list->c;
 
 	lightrec_optimize(state, block);
 

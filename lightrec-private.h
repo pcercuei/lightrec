@@ -119,6 +119,7 @@ struct block {
 	void (*function)(void);
 	const u32 *code;
 	struct block *next;
+	union code first_op;
 	u32 pc;
 	u32 kunseg_pc;
 	u32 hash;
